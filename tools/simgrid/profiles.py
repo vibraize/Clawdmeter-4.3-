@@ -55,6 +55,7 @@ PROFILES = (
             buttons=2),
     Profile("4848", 480, 480, ("4848S040",), pwr=False, buttons=0),
     Profile("lcd4", 480, 480, ("LCD-4",), pwr=False),
+    Profile("lcd43", 800, 480, ("LCD-4.3",), pwr=False, buttons=0),
     Profile("18", 368, 448, ("AMOLED-1.8", "AMOLED-1.8 C6")),
     Profile("206", 410, 502, ("AMOLED-2.06",)),
     Profile("154", 240, 240, ("LCD-1.54",), buttons=2),
