@@ -119,7 +119,7 @@ on the computer's Bluetooth. Pairing and settings are kept.
 - Boards with 4 MB of flash (the Sunton ESP32-2432S024C and ESP32-2432S028R,
   and the non-touch Waveshare ESP32-C6-LCD-1.47) have no room for a second
   copy of the firmware and update over USB only.
-- The RGB-panel boards (Waveshare ESP32-S3-Touch-LCD-4, LCD-2.1 and LCD-2.8C,
+- The RGB-panel boards (Waveshare ESP32-S3-Touch-LCD-4, LCD-4.3, LCD-2.1 and LCD-2.8C,
   the 4848S040 and the SenseCap Indicator D1L) update over USB only for now:
   writing flash pauses their screen refresh, and a Bluetooth update hasn't
   been tested on one yet.

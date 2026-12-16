@@ -9,9 +9,10 @@
 // outputs) and 0x1E to 0x38 for "backlight on": TP_RST, BL, LCD_RST and
 // SD_CS high, USB_SEL low.
 
-// Boot state: panel and touch held in reset, backlight off, SD deselected,
-// USB_SEL low so the "USB" port keeps native USB.
-static uint8_t out = (1u << EXIO_SD_CS);
+// Boot state: panel held in reset, touch out of reset (so the reset below is
+// a real pulse), backlight off, SD deselected, USB_SEL low so the "USB" port
+// keeps native USB.
+static uint8_t out = (1u << EXIO_SD_CS) | (1u << EXIO_TP_RST);
 
 static bool write1(uint8_t addr, uint8_t v) {
     Wire.beginTransmission(addr);
@@ -55,6 +56,9 @@ bool io_expander_set(uint8_t bit, bool high) {
     if (bit > 7) return false;
     uint8_t next = high ? (out | (1u << bit)) : (out & ~(1u << bit));
     if (next == out) return true;
+    // Cache the level only once the write lands, so a failed write is retried
+    // by the next call instead of being skipped as "already set".
+    if (!write1(CH422G_ADDR_WR_IO, next)) return false;
     out = next;
-    return write_out();
+    return true;
 }
