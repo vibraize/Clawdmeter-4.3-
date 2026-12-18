@@ -19,6 +19,7 @@ use clawdmeter_core::backoff;
 use clawdmeter_core::codex::{self, CodexCache};
 use clawdmeter_core::engine::PollPlan;
 use clawdmeter_core::events::EventTail;
+use clawdmeter_core::history::Histories;
 use clawdmeter_core::platform::AppearanceWatch;
 use clawdmeter_core::probe;
 use clawdmeter_core::usage;
@@ -425,6 +426,10 @@ pub async fn run(paths: Paths, mut commands: mpsc::UnboundedReceiver<Command>, s
     // lengthens it).
     engine.restore_blocks(&backoff::load_blocks(&paths.usage_blocks_file()), unix_now());
     let mut saved_blocks = engine.blocks(unix_now());
+    // Each account's daily share of its weekly limit, for the usage grid on
+    // a wide board (`history`); and the grid last written over this link.
+    let mut histories = Histories::load(&paths.usage_history_file());
+    let mut grid_sent: Option<String> = None;
     let host = HostClock { utc_offset_secs: 0, prefers_12h: clawdmeter_core::platform::prefers_12h() };
     // System's Dark or Light (and Solarized's) follows the OS.
     // The engine has Dark until the first answer (no write goes out before a
@@ -596,6 +601,21 @@ pub async fn run(paths: Paths, mut commands: mpsc::UnboundedReceiver<Command>, s
                 for (d, r) in &results {
                     if let Err(e) = &r.result {
                         log::warn!("{}: {e}", d.display());
+                    }
+                }
+                // Book each Claude account's weekly reading to today (local).
+                let before = histories.clone();
+                let today = chrono::Local::now().date_naive();
+                for (d, r) in &results {
+                    if let Ok(reading) = &r.result {
+                        if let Some(w) = reading.week.as_ref().filter(|_| reading.provider == usage::Provider::Claude) {
+                            histories.record(d, w.pct, w.resets_at, today);
+                        }
+                    }
+                }
+                if histories != before {
+                    if let Err(e) = histories.save(&paths.usage_history_file()) {
+                        log::warn!("couldn't save usage history: {e}");
                     }
                 }
                 engine.on_poll_results(unix_now(), results);
@@ -779,6 +799,7 @@ pub async fn run(paths: Paths, mut commands: mpsc::UnboundedReceiver<Command>, s
         if link.is_none() {
             linked_at = None;
             acked_at = None;
+            grid_sent = None;
         }
         match &firmware_update {
             Some(FirmwareUpdate::Restarting { version, since, reinstall }) => {
@@ -826,6 +847,22 @@ pub async fn run(paths: Paths, mut commands: mpsc::UnboundedReceiver<Command>, s
                             link_state = LinkState::Searching;
                             reconnect.retry_in(now, 2);
                         }
+                    }
+                }
+            } else if let Some(acct) =
+                device.as_ref().filter(|d| d.shows_grid()).and_then(|_| engine.status(now).active_account)
+            {
+                // The usage grid, as its own write on a tick with no payload
+                // (the board holds one write at a time): on connect, and
+                // when a day's total or the day itself changes.
+                let json = histories.get(&acct).grid(chrono::Local::now().date_naive()).to_json();
+                if grid_sent.as_deref() != Some(json.as_str()) {
+                    match l.write(json.as_bytes()).await {
+                        Ok(()) => {
+                            log::info!("Usage grid: {} bytes", json.len());
+                            grid_sent = Some(json);
+                        }
+                        Err(e) => log::warn!("usage grid write failed: {e}"),
                     }
                 }
             }
@@ -970,6 +1007,7 @@ mod tests {
             rev: String::new(),
             ota_slot: 1,
             ota_proto: 1,
+            grid: 0,
         }
     }
 

@@ -46,12 +46,20 @@ pub struct DeviceInfo {
     /// The update protocol it speaks.
     #[serde(rename = "otav", default)]
     pub ota_proto: u32,
+    /// The board draws the usage grid (`hm`: 1), so the app sends it.
+    #[serde(rename = "hm", default)]
+    pub grid: u32,
 }
 
 impl DeviceInfo {
     /// Parse the characteristic's JSON.
     pub fn parse(value: &[u8]) -> Option<Self> {
         serde_json::from_slice(value).ok()
+    }
+
+    /// It draws the usage grid (a wide panel with firmware that has it).
+    pub fn shows_grid(&self) -> bool {
+        self.grid == 1
     }
 
     /// It takes updates over Bluetooth, in a protocol this app speaks.

@@ -1032,8 +1032,13 @@ mod tests {
         }
         assert!(fw.contains("s") && fw.contains("ok"), "parser keys found: {fw:?}");
         let ours: BTreeSet<String> = PAYLOAD_KEYS.iter().map(|s| s.to_string()).collect();
+        // The usage grid is its own write (`history::Grid`, `heatmap.cpp`).
+        let grid: BTreeSet<String> = crate::history::GRID_KEYS.iter().map(|s| s.to_string()).collect();
         for k in &fw {
-            assert!(ours.contains(k), "firmware reads {k:?}, which the payload never sends");
+            assert!(ours.contains(k) || grid.contains(k), "firmware reads {k:?}, which the app never sends");
+        }
+        for k in &grid {
+            assert!(fw.contains(k), "the grid write sends {k:?}, which the firmware doesn't read");
         }
         for k in &ours {
             assert!(

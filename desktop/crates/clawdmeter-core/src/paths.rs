@@ -70,6 +70,12 @@ impl Paths {
         self.state_dir.join("usage-blocks.json")
     }
 
+    /// Each account's daily share of its weekly limit, for the device's
+    /// usage grid (`history`).
+    pub fn usage_history_file(&self) -> PathBuf {
+        self.state_dir.join("usage-history.json")
+    }
+
     /// Downloaded firmware images.
     pub fn firmware_cache(&self) -> PathBuf {
         self.cache_dir.join("firmware")
