@@ -13,6 +13,8 @@
 #include "hal/board_info_hal.h"
 #include "ota.h"
 #include "ota_proto.h"
+#include "hal/board_caps.h"
+#include "layout.h"
 
 #define DEVICE_NAME "Clawdmeter"
 
@@ -558,9 +560,13 @@ void ble_init(void) {
     // says whether one is due, `ota` is the update slot's size (0: USB only)
     // and `otav` the update protocol (ota_proto.h).
     info_char = svc->createCharacteristic(INFO_CHAR_UUID, NIMBLE_PROPERTY::READ);
-    char info[160];
-    snprintf(info, sizeof(info), "{\"env\":\"%s\",\"ver\":\"%s\",\"rev\":\"%s\",\"ota\":%lu,\"otav\":%d}",
-             CLAWD_ENV, CLAWD_VERSION, board_hal_rev(), (unsigned long)ota_slot_size(), OTA_PROTO_VERSION);
+    // `hm`: 1 where the panel draws the usage grid, so the app sends it
+    // (an older board would read a grid write as an empty usage payload).
+    const BoardCaps& caps = board_caps();
+    const bool grid = layout_compute({ caps.width, caps.height, caps.round_panel }).grid;
+    char info[176];
+    snprintf(info, sizeof(info), "{\"env\":\"%s\",\"ver\":\"%s\",\"rev\":\"%s\",\"ota\":%lu,\"otav\":%d,\"hm\":%d}",
+             CLAWD_ENV, CLAWD_VERSION, board_hal_rev(), (unsigned long)ota_slot_size(), OTA_PROTO_VERSION, grid ? 1 : 0);
     info_char->setValue((const uint8_t*)info, strlen(info));
 
     // Encrypted writes only: on a link not yet encrypted the stack refuses

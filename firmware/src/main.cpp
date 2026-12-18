@@ -24,6 +24,7 @@
 #include "pair_hold.h"
 #include "ota.h"
 #include "ota_ui.h"
+#include "heatmap_store.h"
 
 #include "hal/board_caps.h"
 #include "hal/display_hal.h"
@@ -366,6 +367,7 @@ void setup() {
     ui_update_battery(power_hal_battery_pct(), power_hal_is_charging(), power_hal_is_vbus_in());
     director_init();    // rooms + beats; boots on the meters (home)
     clawd_prefs_init();  // the saved device settings, before the app says otherwise
+    heatmap_store_init();  // the saved usage grid (wide panels)
 
     Serial.printf("Dashboard ready (%s, %dx%d) %lu ms after boot, waiting for data on BLE...\n",
         board_caps().name, W, H, (unsigned long)millis());
@@ -652,7 +654,13 @@ void loop() {
     check_serial_cmd();
 
     if (ble_has_data()) {
-        if (parse_json(ble_get_data(), &usage)) {
+        const char* rx = ble_get_data();
+        // The usage grid comes as its own write: it never touches the
+        // meters' numbers (heatmap.h).
+        if (heatmap_is_write(rx)) {
+            heatmap_receive(rx);
+            ble_send_ack();
+        } else if (parse_json(rx, &usage)) {
             // Fast + slow clock bookkeeping: rate sample (replays skipped),
             // hook activity lift, event dedupe. See signals.h.
             const SignalsUpdate sig = signals_ingest(&usage);

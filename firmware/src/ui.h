@@ -2,6 +2,7 @@
 #include "data.h"
 #include "ble.h"
 #include "reset_time.h"
+#include "heatmap.h"
 
 // The meters room: clock, the two usage cards, the status line, battery and
 // the corner Clawd's seat. Rooms, transitions and attention sequencing belong
@@ -9,6 +10,10 @@
 
 void ui_init(void);
 void ui_update(const UsageData* data);
+// The usage grid on a wide panel (heatmap.h; layout.h `grid`). A no-op where
+// the layout has no grid. The pointer is copied.
+void ui_set_heatmap(const Heatmap* h);
+bool ui_has_heatmap(void);   // this panel draws the grid (for INFO's `hm`)
 // Pace marker on the Pro/Max usage bars (`pm`, pace.h); redraws the last data.
 void ui_set_pace_marker(bool on);
 void ui_set_reset_time(ResetTimeMode mode);   // countdown, time or both on the reset lines

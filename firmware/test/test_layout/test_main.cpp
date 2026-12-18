@@ -195,6 +195,35 @@ static void check_panel(const Panel& p) {
         check_apart("status line vs cards", status_box(s), card(1));
     }
 
+    // Usage grid (wide panels): on the glass, under the cards and the
+    // header, over the status line; its squares, month labels and stats
+    // inside it and apart.
+    if (L.grid) {
+        const Box g = { L.grid_rect.x, L.grid_rect.y, L.grid_rect.w, L.grid_rect.h };
+        check_on_glass("usage grid", g, 8);
+        for (int i = 0; i < 2; i++) check_apart("usage grid vs card", g, card(i));
+        check_apart("usage grid vs corner Clawd", g, logo_art());
+        check_apart("usage grid vs battery", g, battery());
+        for (const char* s : STATUS_TEXT_REQUIRED) check_apart("usage grid vs status line", g, status_box(s));
+        const int cells_right = L.grid_pad + (HEAT_WEEKS - 1) * L.grid_step + L.grid_cell;
+        const int cells_bottom = L.grid_cells_y + 6 * L.grid_step + L.grid_cell;
+        if (L.grid_cell < 10) fail("usage grid squares too small", g);
+        if (cells_bottom > L.grid_rect.h - L.grid_pad) fail("usage grid squares vs bottom", g);
+        if (L.grid_cells_y < L.grid_pad + line_h(L.grid_caption_font)) fail("month labels vs squares", g);
+        if (cells_right >= L.grid_stats_x) fail("usage grid squares vs stats", g);
+        // A month label starts over its column and may run past it.
+        if (L.grid_pad + (HEAT_WEEKS - 1) * L.grid_step + text_w(L.grid_caption_font, "Sep") > L.grid_stats_x)
+            fail("last month label vs stats", g);
+        int stats_h = 0;
+        for (const char* s : HEAT_CAPTIONS) {
+            if (L.grid_stats_x + text_w(L.grid_caption_font, s) > L.grid_rect.w - L.grid_pad) fail(s, g);
+            stats_h += line_h(L.grid_caption_font) + line_h(L.grid_value_font);
+        }
+        for (const char* s : HEAT_VALUE_WIDEST)
+            if (L.grid_stats_x + text_w(L.grid_value_font, s) > L.grid_rect.w - L.grid_pad) fail(s, g);
+        if (stats_h + 12 > L.grid_rect.h - 2 * L.grid_pad) fail("usage grid stats vs height", g);
+    }
+
     // Pairing hint: every variant's lines on the glass, apart, under the
     // header and over the status line.
     static const char* const* const SETS[] = { PAIR_TEXT_PWR, PAIR_TEXT_BOOT, PAIR_TEXT_TOUCH, PAIR_TEXT_CLEARED };
@@ -224,6 +253,23 @@ static void check_panel(const Panel& p) {
 
 static void test_every_panel_fits(void) {
     for (const Panel& p : PANELS) check_panel(p);
+}
+
+// A wide panel gets the cards side by side over the usage grid; no other
+// panel on main is wide enough for it.
+static void test_wide_800x480(void) {
+    L = layout_compute({ 800, 480, false });
+    TEST_ASSERT_TRUE(L.grid);
+    TEST_ASSERT_EQUAL_INT16(L.card[0].y, L.card[1].y);
+    TEST_ASSERT_EQUAL_PTR(&font_styrene_48, L.pct_font);
+    TEST_ASSERT_TRUE(L.grid_cell >= 12);
+    char msg[160];
+    snprintf(msg, sizeof(msg), "grid %d,%d %dx%d cell %d step %d cells_y %d stats_x %d cards h %d",
+             L.grid_rect.x, L.grid_rect.y, L.grid_rect.w, L.grid_rect.h, L.grid_cell, L.grid_step,
+             L.grid_cells_y, L.grid_stats_x, L.card[0].h);
+    TEST_MESSAGE(msg);
+    for (const Panel& p : PANELS)
+        if (p.w != 800) TEST_ASSERT_FALSE_MESSAGE(layout_compute({ p.w, p.h, p.round }).grid, p.name);
 }
 
 // The boards on main keep the layout they were tuned with.
@@ -401,6 +447,7 @@ static void print_layouts(void) {
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_every_panel_fits);
+    RUN_TEST(test_wide_800x480);
     RUN_TEST(test_large_480x480);
     RUN_TEST(test_compact_368x448);
     RUN_TEST(test_medium_320x480);

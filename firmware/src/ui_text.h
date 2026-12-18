@@ -33,6 +33,14 @@ static const char* const RESETS_UNDATED[]  = { "Expiry dates unknown", "Dates un
 #define PERIOD_TEXT_WIDEST "Under pace - Resets May 30"
 #define PERIOD_TEXT_SHORT_WIDEST "Resets May 30"   // where no size fits the pace word too
 
+// The usage grid (wide panels, heatmap.h): month labels, the stat captions,
+// and the widest stat values the layout sizes the stats column for.
+static const char* const HEAT_MONTHS[12] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                              "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+static const char* const HEAT_CAPTIONS[3] = { "ACTIVE DAYS", "LONGEST STREAK", "BEST DAY" };
+static const char* const HEAT_VALUE_WIDEST[] = { "182 days", "100% Wed 30 Sep" };
+#define HEAT_EMPTY_TEXT "No history yet"
+
 // Status-line words every panel must fit (the whimsical verbs are skipped
 // when they don't): "<spinner> <word>…".
 static const char* const STATUS_TEXT_REQUIRED[] = {

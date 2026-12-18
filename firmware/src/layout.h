@@ -10,7 +10,8 @@
 // the type and spacing. A panel takes the largest design that fits it, then
 // a few rules adapt it: narrow panels shorten labels and tighten spacing,
 // tall ones share out their spare height, a short one squeezes, a landscape
-// strip puts the cards side by side, and a round one keeps inside its circle. See docs/porting/adding-a-board.md.
+// strip puts the cards side by side, a wide one sets them side by side over
+// the usage grid, and a round one keeps inside its circle. See docs/porting/adding-a-board.md.
 
 // The panel: its pixel size, and whether the glass is a circle inscribed in
 // that rectangle (BoardCaps.round_panel).
@@ -66,6 +67,18 @@ struct Layout {
     int16_t resets_chip_h, resets_gap;   // chip height; gap across and down
     int8_t  resets_cols, resets_rows;    // the grid (cells = cols * rows)
     const lv_font_t* resets_font;    // chip dates (and the empty-state line)
+
+    // The usage grid (heatmap.h), on a wide panel only, under the cards
+    // (side by side there). Inside grid_rect: month labels along the top,
+    // HEAT_WEEKS columns of 7 squares under them, the stats to the right.
+    bool    grid;
+    LayoutRect grid_rect;
+    int16_t grid_pad;                // inset of everything from grid_rect's edges
+    int16_t grid_cell, grid_step;    // square side; square to square
+    int16_t grid_cells_y;            // top of the first row, inside grid_rect
+    int16_t grid_stats_x;            // left edge of the stats, inside grid_rect
+    const lv_font_t* grid_caption_font;   // month labels and stat captions
+    const lv_font_t* grid_value_font;     // stat values
 
     // Status line, centred at the bottom.
     const lv_font_t* status_font;

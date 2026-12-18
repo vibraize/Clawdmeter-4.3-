@@ -8,6 +8,7 @@
 #include <time.h>
 #include <stdio.h>
 #include <Arduino.h>
+#include <esp_heap_caps.h>
 #include "logo.h"
 #include "clawd_still.h"
 #include "icons.h"
@@ -46,7 +47,7 @@ static_assert(LAYOUT_BATT_W == ICON_BATTERY_W && LAYOUT_BATT_W_MID == ICON_BATTE
 // follow the data (bar fills, the pace text) are recomputed instead.
 enum ThemedPart : uint8_t { PART_BG, PART_TEXT, PART_IMAGE };
 struct Themed { lv_obj_t* obj; ThemeColor tok; ThemedPart part; lv_style_selector_t sel; };
-static Themed themed[40];
+static Themed themed[64];   // the usage grid registers 16
 static int    n_themed = 0;
 
 static void paint(const Themed& t) {
@@ -702,6 +703,152 @@ static void build_resets_card(void) {
                    L.resets_chips_y + (L.resets_chip_h - lv_font_get_line_height(L.resets_font)) / 2);
 }
 
+// ---- Usage grid (wide panels: layout.h `grid`, heatmap.h) ----
+// One card under the two usage cards: month labels, HEAT_WEEKS columns of 7
+// squares (Monday at the top, the newest week on the right), and three stats.
+// The squares are painted into one RGB565 image in PSRAM: as LVGL objects,
+// 182 of them overrun LVGL's memory pool. A square's colour is the green bar
+// colour mixed into the card by the day's shade; an empty day is the bar
+// track's colour.
+#define HEAT_MONTH_LABELS 8   // a 26-week grid shows 7 month starts at most
+static lv_obj_t* heat_card = nullptr;
+static lv_obj_t* heat_img = nullptr;
+static lv_image_dsc_t heat_dsc;
+static uint16_t* heat_px = nullptr;
+static int16_t   heat_w = 0, heat_h = 0;
+static lv_obj_t* heat_months[HEAT_MONTH_LABELS];
+static lv_obj_t* heat_values[3];
+static lv_obj_t* heat_empty = nullptr;
+static Heatmap   heat = {};
+
+static lv_color_t heat_color(uint8_t level) {
+    static const uint8_t MIX[HEAT_LEVELS] = { 0, 110, 160, 210, 255 };
+    if (level == 0 || level >= HEAT_LEVELS) return theme_color(TH_BAR_BG);
+    return lv_color_mix(theme_color(TH_GREEN), theme_color(TH_PANEL), MIX[level]);
+}
+
+// One square at (col, row), its corners rounded by 2 px.
+static void heat_square(int col, int row, lv_color_t c) {
+    const uint16_t v = lv_color_to_u16(c);
+    const int x0 = col * L.grid_step, y0 = row * L.grid_step, n = L.grid_cell;
+    for (int y = 0; y < n; y++) {
+        const int edge = (y == 0 || y == n - 1) ? 2 : (y == 1 || y == n - 2) ? 1 : 0;
+        uint16_t* line = heat_px + (size_t)(y0 + y) * heat_w + x0;
+        for (int x = edge; x < n - edge; x++) line[x] = v;
+    }
+}
+
+static void build_heat_card(void) {
+    if (!L.grid) return;
+    heat_card = make_panel(usage_group, L.grid_rect.x, L.grid_rect.y, L.grid_rect.w, L.grid_rect.h);
+    lv_obj_set_style_pad_all(heat_card, 0, 0);
+    heat_w = (HEAT_WEEKS - 1) * L.grid_step + L.grid_cell;
+    heat_h = 6 * L.grid_step + L.grid_cell;
+    const size_t bytes = (size_t)heat_w * heat_h * 2;
+    heat_px = (uint16_t*)heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM);
+    if (heat_px) {
+        memset(&heat_dsc, 0, sizeof heat_dsc);
+        heat_dsc.header.w = heat_w;
+        heat_dsc.header.h = heat_h;
+        heat_dsc.header.cf = LV_COLOR_FORMAT_RGB565;
+        heat_dsc.header.stride = heat_w * 2;
+        heat_dsc.data = (const uint8_t*)heat_px;
+        heat_dsc.data_size = bytes;
+        heat_img = lv_image_create(heat_card);
+        lv_image_set_src(heat_img, &heat_dsc);
+        lv_obj_clear_flag(heat_img, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_flag(heat_img, LV_OBJ_FLAG_EVENT_BUBBLE);
+        lv_obj_set_pos(heat_img, L.grid_pad, L.grid_cells_y);
+    } else {
+        Serial.println("ui: no PSRAM for the usage grid");
+    }
+    for (lv_obj_t*& m : heat_months) {
+        m = lv_label_create(heat_card);
+        lv_obj_set_style_text_font(m, L.grid_caption_font, 0);
+        themed_text(m, TH_DIM);
+        lv_label_set_text(m, "");
+        lv_obj_add_flag(m, LV_OBJ_FLAG_HIDDEN);
+    }
+    // The stats, spread down the card.
+    const int16_t ch = lv_font_get_line_height(L.grid_caption_font);
+    const int16_t vh = lv_font_get_line_height(L.grid_value_font);
+    const int16_t span = L.grid_rect.h - 2 * L.grid_pad;
+    const int16_t space = (span - 3 * (ch + vh)) / 2;
+    for (int i = 0; i < 3; i++) {
+        const int16_t y = L.grid_pad + i * (ch + vh + space);
+        lv_obj_t* cap = lv_label_create(heat_card);
+        lv_obj_set_style_text_font(cap, L.grid_caption_font, 0);
+        themed_text(cap, TH_DIM);
+        lv_label_set_text(cap, HEAT_CAPTIONS[i]);
+        lv_obj_set_pos(cap, L.grid_stats_x, y);
+        heat_values[i] = lv_label_create(heat_card);
+        lv_obj_set_style_text_font(heat_values[i], L.grid_value_font, 0);
+        themed_text(heat_values[i], TH_TEXT);
+        lv_label_set_text(heat_values[i], "-");
+        lv_obj_set_pos(heat_values[i], L.grid_stats_x, y + ch);
+    }
+    heat_empty = lv_label_create(heat_card);
+    lv_obj_set_style_text_font(heat_empty, L.grid_value_font, 0);
+    themed_text(heat_empty, TH_DIM);
+    lv_label_set_text(heat_empty, HEAT_EMPTY_TEXT);
+    lv_obj_set_pos(heat_empty, L.grid_pad + (heat_w - layout_text_width(L.grid_value_font, HEAT_EMPTY_TEXT)) / 2,
+                   L.grid_cells_y + (heat_h - vh) / 2);
+}
+
+// Paint the squares, months and stats from `heat` (also on a theme change).
+static void draw_heat_card(void) {
+    if (!heat_card) return;
+    const bool have = heat.valid && heat.n > 0;
+    if (have) lv_obj_add_flag(heat_empty, LV_OBJ_FLAG_HIDDEN);
+    else      lv_obj_clear_flag(heat_empty, LV_OBJ_FLAG_HIDDEN);
+    if (heat_px) {
+        // The card's colour between squares; every square empty, then the
+        // known days. With no grid yet, only the "No history yet" line.
+        const uint16_t bg = lv_color_to_u16(theme_color(TH_PANEL));
+        for (size_t i = 0; i < (size_t)heat_w * heat_h; i++) heat_px[i] = bg;
+        if (have) {
+            const int last_row = heat_weekday(heat.last_day);
+            for (int c = 0; c < HEAT_WEEKS; c++)
+                for (int r = 0; r < 7; r++)
+                    if (c < HEAT_WEEKS - 1 || r <= last_row) heat_square(c, r, heat_color(0));
+            for (int i = 0; i < heat.n; i++) {
+                int col, row;
+                if (heat_cell(&heat, i, &col, &row) && heat.level[i]) heat_square(col, row, heat_color(heat.level[i]));
+            }
+        }
+        lv_obj_invalidate(heat_img);
+    }
+    uint8_t months[HEAT_WEEKS] = {};
+    if (have) heat_month_cols(heat.last_day, months);
+    int m = 0;
+    for (int c = 0; c < HEAT_WEEKS && m < HEAT_MONTH_LABELS; c++) {
+        if (!months[c]) continue;
+        lv_label_set_text(heat_months[m], HEAT_MONTHS[months[c] - 1]);
+        lv_obj_set_pos(heat_months[m], L.grid_pad + c * L.grid_step, L.grid_pad);
+        lv_obj_clear_flag(heat_months[m], LV_OBJ_FLAG_HIDDEN);
+        m++;
+    }
+    for (; m < HEAT_MONTH_LABELS; m++) lv_obj_add_flag(heat_months[m], LV_OBJ_FLAG_HIDDEN);
+    if (!have) {
+        for (lv_obj_t* v : heat_values) lv_label_set_text(v, "-");
+        return;
+    }
+    lv_label_set_text_fmt(heat_values[0], "%u", (unsigned)heat.active_days);
+    lv_label_set_text_fmt(heat_values[1], "%u %s", (unsigned)heat.streak, heat.streak == 1 ? "day" : "days");
+    if (heat.best_pct == 0) lv_label_set_text(heat_values[2], "-");
+    else if (heat.best_label[0])
+        lv_label_set_text_fmt(heat_values[2], "%u%% %s", (unsigned)heat.best_pct, heat.best_label);
+    else lv_label_set_text_fmt(heat_values[2], "%u%%", (unsigned)heat.best_pct);
+}
+
+void ui_set_heatmap(const Heatmap* h) {
+    if (!h) return;
+    heat = *h;
+    draw_heat_card();
+}
+
+bool ui_has_heatmap(void) { return L.grid; }
+
 static void init_usage_screen(lv_obj_t* scr) {
     usage_container = lv_obj_create(scr);
     lv_obj_set_size(usage_container, L.w, L.h);
@@ -764,6 +911,8 @@ static void init_usage_screen(lv_obj_t* scr) {
     tick_weekly  = make_pace_tick(bar_weekly);
 
     build_resets_card();
+    build_heat_card();
+    draw_heat_card();
 
     build_pair_group(usage_container);
 
@@ -1054,6 +1203,7 @@ void ui_set_reset_time(ResetTimeMode mode) {
 void ui_apply_theme(void) {
     for (int i = 0; i < n_themed; i++) paint(themed[i]);
     apply_pair_text();   // its last line follows the hold state
+    draw_heat_card();   // its shades mix the palette
     if (have_last_data) {
         apply_bar_colors(&last_data);
         if (codex_resets_card(&last_data)) draw_resets_card(&last_data);

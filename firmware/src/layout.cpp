@@ -1,5 +1,6 @@
 #include "layout.h"
 #include "ui_text.h"
+#include "heatmap.h"
 #include <math.h>
 #include <stdio.h>
 
@@ -204,6 +205,19 @@ static const Design ROW = {
     .pct = &font_styrene_24, .ent_pct = &font_tiempos_34, .pill = &font_styrene_12,
     .reset = &font_styrene_12, .pace = &font_styrene_12,
     .pair_y = { 0, 32, 56, 82 },
+    .row = true,
+};
+
+// A wide panel (800x480, LCD-4.3): the compact design's cards side by side,
+// over the usage grid (place_wide). Not in DESIGNS: it is tried first, and
+// only where the grid fits.
+static const Design WIDE = {
+    .chrome = &CHROME_LARGE, .top = 96, .margin = 20, .card_h = 130, .gap = 16,
+    .bar_y = 48, .bar_h = 24, .reset_y = 78,
+    .pad_x = 16, .pad_y = 12, .pill_pad_x = 18, .pill_pad_y = 6,
+    .pct = &font_styrene_48, .ent_pct = &font_tiempos_56, .pill = &font_styrene_28,
+    .reset = &font_styrene_28, .pace = &font_styrene_16,
+    .pair_y = { 40, 120, 160, 230 },
     .row = true,
 };
 
@@ -469,6 +483,63 @@ static void fit_height(Layout& L, const Chrome& c) {
     move_cards(L, -take(L.card[0].y - (L.logo_y + logo_slot(L))), 0, 0);
 }
 
+// ─── Wide panels: cards over the usage grid ─────────────────────────────────
+
+#define GRID_GAP_MIN   3    // between squares
+#define GRID_CELL_MIN  10   // smallest square worth drawing
+#define GRID_STATS_GAP 24   // squares to stats
+
+// Cards side by side under the large header, the usage grid between them
+// and the status line. False when the panel isn't wide enough for it (half
+// as wide again as tall), or the cards, the title, the squares or the stats
+// don't fit.
+static bool place_wide(Layout& L, const Chrome** chrome) {
+    if (2 * L.w < 3 * L.h) return false;
+    const Design& d = WIDE;
+    const Chrome& c = *(*chrome = d.chrome);
+    place_header(L, c, c.margin, L.w - c.margin, 0);
+    L.title_cx = L.w / 2 + c.title_nudge;
+    L.status_y = -c.status_inset;
+    L.status_w = L.w - 2 * d.margin;
+    L.pair_w = L.w - d.margin;
+    place_cards(L, d, d.margin, L.w - 2 * d.margin, d.top);
+    fit_title(L, c);
+    if (!cards_fit(L) || L.title_font[0] == nullptr) return false;
+
+    // The grid fills the width and the height left between the cards and
+    // the status line.
+    const int16_t top = stack_bottom(L) + d.gap;
+    const int16_t bottom = status_top(L) - c.band_min;
+    L.grid_rect = { d.margin, top, (int16_t)(L.w - 2 * d.margin), (int16_t)(bottom - top) };
+    L.grid_pad = d.pad_x;
+    L.grid_caption_font = &font_styrene_14;
+    L.grid_value_font = &font_styrene_20;
+
+    // The stats column: as wide as its widest caption or value.
+    int16_t stats_w = widest(L.grid_caption_font, HEAT_CAPTIONS, 3);
+    const int nv = sizeof(HEAT_VALUE_WIDEST) / sizeof(HEAT_VALUE_WIDEST[0]);
+    const int16_t vw = widest(L.grid_value_font, HEAT_VALUE_WIDEST, nv);
+    if (vw > stats_w) stats_w = vw;
+    const int16_t stats_h = 3 * (line_h(L.grid_caption_font) + line_h(L.grid_value_font)) + 2 * 6;
+
+    // Squares: the month labels' line, then 7 rows; as large as the height
+    // and the width left of the stats allow.
+    const int16_t inner_h = L.grid_rect.h - 2 * L.grid_pad;
+    L.grid_cells_y = L.grid_pad + line_h(L.grid_caption_font) + 4;
+    const int16_t cells_h = L.grid_rect.h - L.grid_pad - L.grid_cells_y;
+    const int16_t cells_w = L.grid_rect.w - 2 * L.grid_pad - GRID_STATS_GAP - stats_w;
+    int16_t step = cells_h / 7;
+    if (cells_w / HEAT_WEEKS < step) step = cells_w / HEAT_WEEKS;
+    const int16_t gap = step >= 16 ? step / 6 : GRID_GAP_MIN;
+    L.grid_step = step;
+    L.grid_cell = step - gap;
+    L.grid_stats_x = L.grid_pad + HEAT_WEEKS * step - gap + GRID_STATS_GAP;
+    if (L.grid_cell < GRID_CELL_MIN || stats_h > inner_h
+        || L.grid_stats_x + stats_w > L.grid_rect.w - L.grid_pad) return false;
+    L.grid = true;
+    return true;
+}
+
 // ─── Round panels: centred ───────────────────────────────────────────────────
 
 // Half the glass's width across rows y0..y1 of a circle of radius r centred
@@ -616,7 +687,10 @@ Layout layout_compute(const LayoutShape& shape) {
     // panel below.
     const Design* d = nullptr;
     const Chrome* c = nullptr;
+    if (!shape.round && place_wide(L, &c)) d = &WIDE;
+    else { L = {}; L.w = shape.w; L.h = shape.h; }   // nothing of the attempt stays
     for (const Design* each : DESIGNS) {
+        if (d) break;
         if (each->row && (shape.round || shape.w <= shape.h)) continue;
         if (shape.round ? place_round(L, *each, &c) : place_flow(L, *each, &c)) {
             d = each;

@@ -329,6 +329,26 @@ class Engine:
             self._send({"c": True} if name == "fresh" else None)
             return {"payload": self.state}
 
+    def usage_grid(self, days=182, seed=1, last_day=20805):
+        """The usage grid (wide panels): `days` of made-up shades ending on
+        `last_day` (days since 1970, default Fri 18 Dec 2026), sent as the
+        app's separate grid write. days=0 sends nothing new."""
+        import random
+        rng = random.Random(int(seed))
+        levels = "".join(str(rng.choice((0, 0, 1, 1, 2, 2, 3, 4)) if rng.random() > 0.2 else 0)
+                         for _ in range(int(days)))
+        if not levels or not self.connected:
+            return {}
+        active = sum(c != "0" for c in levels)
+        streak = run = 0
+        for c in levels:
+            run = run + 1 if c != "0" else 0
+            streak = max(streak, run)
+        w = {"hm": levels, "hd": int(last_day), "ha": active, "hs": streak, "hb": 14, "hl": "Wed 12 Nov"}
+        with self.lock:
+            self._broadcast("payload " + json.dumps(w, separators=(",", ":")))
+            return {"grid": {k: v for k, v in w.items() if k != "hm"}}
+
     def stale(self, on=True):
         """Stop the heartbeat (on) so the boards' data goes stale after 90 s,
         or resume it."""
@@ -637,7 +657,7 @@ class Engine:
 
 
 # Actions callable by name from the CLI, scripts and the web GUI.
-ACTIONS = ("step", "payload", "preset", "stale", "alert", "clear", "activity", "event",
+ACTIONS = ("step", "payload", "preset", "usage_grid", "stale", "alert", "clear", "activity", "event",
            "sessions", "liveliness", "pace_marker", "clock", "link", "battery", "scenario", "scenario_play",
            "scenario_pause", "scenario_step", "beat", "serial", "touch", "tap", "button",
            "press", "shot", "record", "record_stop", "status")
