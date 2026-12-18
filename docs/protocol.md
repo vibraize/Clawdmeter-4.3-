@@ -89,7 +89,8 @@ A board whose panel is wide enough (800×480: `layout.cpp`'s wide rule,
 grid of the last 26 weeks. The app sends the grid as **its own write**, with
 `hm` as its first key, never mixed into a usage payload: the device tells
 the two apart by that first key (`heatmap_is_write`) and a grid write leaves
-the meters' numbers as they were. The device acks it like a payload.
+the meters' numbers as they were. The device doesn't ack it: an ack means a
+payload parsed, which also confirms a new firmware image.
 
 ```json
 {"hm":"0012…34","hd":20805,"ha":97,"hs":23,"hb":14,"hl":"Wed 12 Nov"}
@@ -101,7 +102,7 @@ the meters' numbers as they were. The device acks it like a payload.
 | `hd` | The last day, as days since 1970-01-01 in the computer's local time zone. The device has no calendar of its own: it places the days in weeks (Monday at the top) and the month labels from this. |
 | `ha` | Days in the grid with any use. |
 | `hs` | The longest run of such days. |
-| `hb`, `hl` | The busiest day's share of the weekly limit in percent, and its date as the app writes it (`"Wed 12 Nov"`, ASCII, cut to 15 bytes). `hb` `0` = none yet. |
+| `hb`, `hl` | The busiest day's share of the weekly limit in percent (capped at 100: a day with a reset in it can pass it), and its date as the app writes it (`"Wed 12 Nov"`, ASCII, cut to 15 bytes). `hb` `0` = none yet. |
 
 A day's use is the rise of the account's weekly `%` over that local day
 (`clawdmeter_core::history`): each reading's rise over the last one, or,
@@ -113,12 +114,15 @@ the mark. Days are kept in `<state>/usage-history.json` per account; the
 grid sent is the shown account's.
 
 The app sends it only to a board whose INFO says `hm:1` (an older board
-would read it as a usage payload with no numbers), on a tick with no
-payload write (the board holds one write at a time), when the link comes
-up and whenever the grid changes, a new day included. The device keeps the
-last grid in NVS and shows it from boot; until one arrives the card says
-"No history yet". Nothing else changes when the app is away: the grid
-stays as it was.
+would read it as a usage payload with no numbers), at least 2 seconds after
+its last payload write (the board holds one write at a time), never while
+a new firmware image waits to be confirmed, and only for a Claude account
+it has read at least once: a Codex account, or one not read yet, sends
+nothing and the board keeps its last grid. It sends when the link comes up
+and whenever the grid changes, a new day included. The device keeps the
+last grid in NVS and shows it from boot; with none, and after its pairing
+is cleared, the card says "No history yet". Nothing else changes when the
+app is away: the grid stays as it was.
 
 ## Firmware updates
 

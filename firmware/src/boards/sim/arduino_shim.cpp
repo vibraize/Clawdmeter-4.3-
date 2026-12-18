@@ -87,7 +87,7 @@ size_t Preferences::putUChar(const char* key, uint8_t value) {
 }
 
 #define PREF_BLOB_SLOTS 8
-static struct { char key[16]; uint8_t val[96]; size_t len; bool used; } blobs[PREF_BLOB_SLOTS];
+static struct { char key[16]; uint8_t val[256]; size_t len; bool used; } blobs[PREF_BLOB_SLOTS];   // the usage grid is ~212 B
 
 bool Preferences::isKey(const char* key) {
     for (auto& s : store)
@@ -95,6 +95,14 @@ bool Preferences::isKey(const char* key) {
     for (auto& b : blobs)
         if (b.used && strcmp(b.key, key) == 0) return true;
     return false;
+}
+bool Preferences::remove(const char* key) {
+    bool found = false;
+    for (auto& s : store)
+        if (s.used && strcmp(s.key, key) == 0) { s.used = false; found = true; }
+    for (auto& b : blobs)
+        if (b.used && strcmp(b.key, key) == 0) { b.used = false; found = true; }
+    return found;
 }
 size_t Preferences::getBytes(const char* key, void* buf, size_t max_len) {
     for (auto& b : blobs)

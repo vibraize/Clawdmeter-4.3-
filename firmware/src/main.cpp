@@ -134,6 +134,7 @@ static bool parse_json(const char* json, UsageData* out) {
 static void clear_pairing(const char* why) {
     Serial.printf("Pair: clearing bonds (%s), advertising\n", why);
     ble_clear_bonds();
+    heatmap_store_clear();   // the last computer's history isn't the next one's
     ui_set_pair_hint(PAIR_HINT_CLEARED);
 }
 
@@ -658,8 +659,9 @@ void loop() {
         // The usage grid comes as its own write: it never touches the
         // meters' numbers (heatmap.h).
         if (heatmap_is_write(rx)) {
+            // No ack: the app reads an ack as "a payload parsed", which
+            // also confirms a fresh firmware update (ota_on_payload).
             heatmap_receive(rx);
-            ble_send_ack();
         } else if (parse_json(rx, &usage)) {
             // Fast + slow clock bookkeeping: rate sample (replays skipped),
             // hook activity lift, event dedupe. See signals.h.

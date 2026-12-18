@@ -849,20 +849,38 @@ pub async fn run(paths: Paths, mut commands: mpsc::UnboundedReceiver<Command>, s
                         }
                     }
                 }
-            } else if let Some(acct) =
-                device.as_ref().filter(|d| d.shows_grid()).and_then(|_| engine.status(now).active_account)
+            } else if let Some(history) = device
+                .as_ref()
+                .filter(|d| d.shows_grid())
+                .filter(|_| !matches!(firmware_update, Some(FirmwareUpdate::Restarting { .. })))
+                .filter(|_| last_write_at.is_none_or(|t| now - t >= GRID_AFTER_WRITE_SECS))
+                .and_then(|_| engine.status(now).active_account)
+                .map(|acct| histories.get(&acct))
+                .filter(|h| h.started())
             {
-                // The usage grid, as its own write on a tick with no payload
-                // (the board holds one write at a time): on connect, and
-                // when a day's total or the day itself changes.
-                let json = histories.get(&acct).grid(chrono::Local::now().date_naive()).to_json();
+                // The usage grid, as its own write: on connect, and when a
+                // day's total or the day itself changes. Only a Claude
+                // account that has been read has one: a Codex or unread
+                // account leaves the board's last grid as it is. Not right
+                // after a payload (the board holds one write at a time),
+                // nor while a new firmware is being confirmed.
+                let json = history.grid(chrono::Local::now().date_naive()).to_json();
                 if grid_sent.as_deref() != Some(json.as_str()) {
                     match l.write(json.as_bytes()).await {
                         Ok(()) => {
                             log::info!("Usage grid: {} bytes", json.len());
                             grid_sent = Some(json);
                         }
-                        Err(e) => log::warn!("usage grid write failed: {e}"),
+                        Err(e) => {
+                            log::warn!("usage grid write failed: {e}");
+                            if !l.is_connected().await {
+                                drop_link(&mut link).await;
+                                device_events = None;
+                                device = None;
+                                link_state = LinkState::Searching;
+                                reconnect.retry_in(now, 2);
+                            }
+                        }
                     }
                 }
             }
@@ -879,6 +897,10 @@ pub async fn run(paths: Paths, mut commands: mpsc::UnboundedReceiver<Command>, s
         });
     }
 }
+
+/// Seconds a usage-grid write waits after a payload write, so the board has
+/// parsed the payload before the grid takes its one receive buffer.
+const GRID_AFTER_WRITE_SECS: i64 = 2;
 
 /// Drop a link that stopped working. BlueZ still reports a zombie
 /// connected, so it is disconnected first (bounded at 5 s), or the next

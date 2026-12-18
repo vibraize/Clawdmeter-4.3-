@@ -41,6 +41,9 @@ bool heatmap_is_write(const char* json);
 // or empty `hm`, or a missing `hd`; a shade outside '0'..'4' reads as 0.
 bool heatmap_parse(const char* json, Heatmap* out);
 
+// Field by field (no padding bytes compared).
+bool heatmap_equal(const Heatmap* a, const Heatmap* b);
+
 // Calendar for a day number (days since 1970-01-01).
 void heat_civil(int32_t day, int* year, int* month, int* mday);   // month 1..12
 int  heat_weekday(int32_t day);                                   // 0 Monday .. 6 Sunday

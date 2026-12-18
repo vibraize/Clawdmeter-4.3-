@@ -1017,28 +1017,28 @@ mod tests {
             eprintln!("firmware source not found at {}; skipping", src_dir.display());
             return;
         };
-        let mut fw = BTreeSet::new();
+        // The usage grid is its own write, read in heatmap.cpp alone
+        // (`history::GRID_KEYS`); every other file reads the payload.
+        let (mut fw, mut grid_fw) = (BTreeSet::new(), BTreeSet::new());
         for entry in rd.flatten() {
             let path = entry.path();
             if path.extension().is_none_or(|e| e != "cpp") {
                 continue;
             }
+            let into = if path.file_name().is_some_and(|n| n == "heatmap.cpp") { &mut grid_fw } else { &mut fw };
             let src = std::fs::read_to_string(&path).unwrap_or_default();
             for part in src.split("doc[\"").skip(1) {
                 if let Some(end) = part.find('"') {
-                    fw.insert(part[..end].to_owned());
+                    into.insert(part[..end].to_owned());
                 }
             }
         }
+        let grid: BTreeSet<String> = crate::history::GRID_KEYS.iter().map(|s| s.to_string()).collect();
+        assert_eq!(grid_fw, grid, "the grid write's keys and heatmap.cpp's");
         assert!(fw.contains("s") && fw.contains("ok"), "parser keys found: {fw:?}");
         let ours: BTreeSet<String> = PAYLOAD_KEYS.iter().map(|s| s.to_string()).collect();
-        // The usage grid is its own write (`history::Grid`, `heatmap.cpp`).
-        let grid: BTreeSet<String> = crate::history::GRID_KEYS.iter().map(|s| s.to_string()).collect();
         for k in &fw {
-            assert!(ours.contains(k) || grid.contains(k), "firmware reads {k:?}, which the app never sends");
-        }
-        for k in &grid {
-            assert!(fw.contains(k), "the grid write sends {k:?}, which the firmware doesn't read");
+            assert!(ours.contains(k), "firmware reads {k:?}, which the payload never sends");
         }
         for k in &ours {
             assert!(

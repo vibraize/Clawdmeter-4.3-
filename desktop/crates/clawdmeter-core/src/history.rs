@@ -28,6 +28,9 @@ const KEEP_DAYS: i64 = 400;
 /// can move by seconds between answers).
 const SAME_WINDOW_SECS: i64 = 3600;
 
+/// A drop this large with no reset time to go by is a new window.
+const RESET_DROP: u32 = 5;
+
 /// The keys of the grid write, which the firmware reads in `heatmap.cpp`.
 pub const GRID_KEYS: &[&str] = &["hm", "hd", "ha", "hs", "hb", "hl"];
 
@@ -58,18 +61,27 @@ impl History {
             Some(m) => {
                 let new_window = match (m.resets_at, now.resets_at) {
                     (Some(a), Some(b)) => b - a > SAME_WINDOW_SECS,
-                    _ => false,
+                    // No reset times to go by: a drop of more than rounding
+                    // is a reset.
+                    _ => pct + RESET_DROP <= m.pct,
                 };
                 if new_window {
                     pct
                 } else {
-                    // A drop in the same window (rounding, or a reset whose
-                    // time we didn't see) books nothing.
-                    pct.saturating_sub(m.pct)
+                    // Measured from the window's highest reading, so a drop
+                    // (sources rounding apart, or a reset whose time we
+                    // didn't see) and the rise back book nothing.
+                    let used = pct.saturating_sub(m.pct);
+                    self.mark = Some(Mark { pct: pct.max(m.pct), resets_at: now.resets_at.or(m.resets_at) });
+                    return self.book(used, day);
                 }
             }
         };
         self.mark = Some(now);
+        self.book(used, day)
+    }
+
+    fn book(&mut self, used: u32, day: NaiveDate) -> bool {
         if used == 0 {
             return false;
         }
@@ -77,6 +89,12 @@ impl History {
         *self.days.entry(n).or_insert(0) += used;
         self.days.retain(|d, _| *d > n - KEEP_DAYS);
         true
+    }
+
+    /// A reading has been booked: the account has a history to show, even
+    /// one with no use in it yet.
+    pub fn started(&self) -> bool {
+        self.mark.is_some()
     }
 
     /// Percent used on `day`.
@@ -113,7 +131,9 @@ impl History {
             hd: day_number(today),
             ha: active,
             hs: streak,
-            hb: best.map_or(0, |(_, v)| v),
+            // A day can pass 100 % (a reset that day); the device's stats
+            // column is sized for 100.
+            hb: best.map_or(0, |(_, v)| v.min(100)),
             hl: best.map(|(d, _)| day_label(d)).unwrap_or_default(),
         }
     }
@@ -223,13 +243,23 @@ mod tests {
     }
 
     #[test]
+    fn without_reset_times_a_big_drop_is_a_new_window() {
+        let mut h = History::default();
+        h.record(90, None, day("2026-12-19"));
+        assert!(!h.record(89, None, day("2026-12-19")), "rounding");
+        assert!(h.record(4, None, day("2026-12-20")));
+        assert_eq!(h.on(day("2026-12-20")), 4);
+    }
+
+    #[test]
     fn a_drop_in_the_same_window_books_nothing() {
         let mut h = History::default();
         let reset = at("2026-12-20T05:00:00Z");
         h.record(40, reset, day("2026-12-15"));
         assert!(!h.record(39, reset, day("2026-12-15")));
+        assert!(!h.record(40, reset, day("2026-12-15")), "back up to the high mark books nothing");
         assert!(h.record(41, reset, day("2026-12-15")));
-        assert_eq!(h.on(day("2026-12-15")), 2, "measured from the latest mark");
+        assert_eq!(h.on(day("2026-12-15")), 1, "measured from the window's highest reading");
     }
 
     #[test]

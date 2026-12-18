@@ -83,6 +83,20 @@ static void test_month_cols(void) {
     heat_month_cols(20805, m);
     const uint8_t want[HEAT_WEEKS] = {0,7,0,0,0,8,0,0,0,0,9,0,0,0,10,0,0,0,11,0,0,0,0,12,0,0};
     TEST_ASSERT_EQUAL_UINT8_ARRAY(want, m, HEAT_WEEKS);
+    // Wed 30 Sep: Thu 1 Oct is in the last column but not drawn, so no "Oct".
+    heat_month_cols(20726, m);
+    TEST_ASSERT_EQUAL_UINT8(0, m[HEAT_WEEKS - 1]);
+}
+
+static void test_equal(void) {
+    Heatmap a, b;
+    memset(&a, 0xAA, sizeof a);   // padding and unused levels differ
+    memset(&b, 0x55, sizeof b);
+    TEST_ASSERT_TRUE(heatmap_parse("{\"hm\":\"0123\",\"hd\":20805,\"hl\":\"x\"}", &a));
+    TEST_ASSERT_TRUE(heatmap_parse("{\"hm\":\"0123\",\"hd\":20805,\"hl\":\"x\"}", &b));
+    TEST_ASSERT_TRUE(heatmap_equal(&a, &b));
+    b.level[3] = 4;
+    TEST_ASSERT_FALSE(heatmap_equal(&a, &b));
 }
 
 int main(int, char**) {
@@ -93,5 +107,6 @@ int main(int, char**) {
     RUN_TEST(test_calendar);
     RUN_TEST(test_cells);
     RUN_TEST(test_month_cols);
+    RUN_TEST(test_equal);
     return UNITY_END();
 }

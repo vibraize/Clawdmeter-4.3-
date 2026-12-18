@@ -847,7 +847,6 @@ void ui_set_heatmap(const Heatmap* h) {
     draw_heat_card();
 }
 
-bool ui_has_heatmap(void) { return L.grid; }
 
 static void init_usage_screen(lv_obj_t* scr) {
     usage_container = lv_obj_create(scr);

@@ -38,7 +38,9 @@ static const char* const RESETS_UNDATED[]  = { "Expiry dates unknown", "Dates un
 static const char* const HEAT_MONTHS[12] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun",
                                               "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
 static const char* const HEAT_CAPTIONS[3] = { "ACTIVE DAYS", "LONGEST STREAK", "BEST DAY" };
-static const char* const HEAT_VALUE_WIDEST[] = { "182 days", "100% Wed 30 Sep" };
+// The best day: the app caps it at 100 %; the widest weekdays and months.
+static const char* const HEAT_VALUE_WIDEST[] = { "182 days", "100% Wed 30 May", "100% Wed 30 Mar",
+                                                 "100% Mon 30 Sep", "100% Wed 30 Nov" };
 #define HEAT_EMPTY_TEXT "No history yet"
 
 // Status-line words every panel must fit (the whimsical verbs are skipped

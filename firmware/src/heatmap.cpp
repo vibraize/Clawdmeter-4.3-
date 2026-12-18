@@ -47,6 +47,13 @@ bool heatmap_parse(const char* json, Heatmap* out) {
     return true;
 }
 
+bool heatmap_equal(const Heatmap* a, const Heatmap* b) {
+    return a->valid == b->valid && a->n == b->n && a->last_day == b->last_day
+        && memcmp(a->level, b->level, a->n) == 0 && a->active_days == b->active_days
+        && a->streak == b->streak && a->best_pct == b->best_pct
+        && strcmp(a->best_label, b->best_label) == 0;
+}
+
 // Howard Hinnant's days-to-civil: exact for any day in the proleptic
 // Gregorian calendar.
 void heat_civil(int32_t day, int* year, int* month, int* mday) {
@@ -89,8 +96,10 @@ void heat_month_cols(int32_t last_day, uint8_t month_at_col[HEAT_WEEKS]) {
     for (int c = 0; c < HEAT_WEEKS; c++) {
         month_at_col[c] = 0;
         const int32_t monday = last_monday - 7 * (HEAT_WEEKS - 1 - c);
-        // A month starts in this column if one of its seven days is the 1st.
-        for (int r = 0; r < 7; r++) {
+        // A month starts in this column if one of its drawn days is the 1st
+        // (the last column stops at last_day).
+        const int rows = c == HEAT_WEEKS - 1 ? heat_weekday(last_day) + 1 : 7;
+        for (int r = 0; r < rows; r++) {
             int y, m, d;
             heat_civil(monday + r, &y, &m, &d);
             if (d == 1) {
