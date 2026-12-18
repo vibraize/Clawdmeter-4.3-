@@ -135,6 +135,12 @@ The app writes one complete JSON object per write to RX
   other length, or older firmware drops it) and `fc` (the Fable overlay's
   colour, 6 hex digits, `fable.h`). The device keeps them in NVS
   (`clawd_prefs.cpp`) so they apply from boot.
+- Usage grid (wide panels, 800×480): its own write, first key `hm`
+  (`hm hd ha hs hb hl`: 182 daily shades 0–4, the last day, active days,
+  streak, best day), never mixed into a usage payload; sent only when INFO
+  says `hm:1`. The days are each local day's rise of the weekly %
+  (`clawdmeter_core::history`, `firmware/src/heatmap.h`; `docs/protocol.md`
+  "Usage grid").
 - Firmware updates over Bluetooth: INFO (`…-0005`, read: JSON `env ver rev
   ota otav`, `ota` the update slot's bytes, 0 = USB only) and OTA (`…-0006`,
   binary frames, the owner only); replies go on TX with a first byte ≥ 0x80.

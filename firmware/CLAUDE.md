@@ -42,6 +42,13 @@ pins and hardware gotchas, which loads when you work in that folder.
   fits, then shape rules (narrow, tall, short, round). Strings it sizes for
   are in `ui_text.h`. Never branch on a board or exact size; add a shape rule
   and a `test_layout` panel (`docs/porting/adding-a-board.md`).
+- **Usage grid** (wide panels only, `layout.h` `grid`): `heatmap.cpp` is the
+  pure parser and calendar (native `test_heatmap`), `heatmap_store.cpp`
+  keeps the last grid in NVS, `ui.cpp` paints the squares into one RGB565
+  image in PSRAM (182 LVGL objects overrun LVGL's memory pool). `main.cpp`
+  routes a write whose first key is `hm` there instead of `payload_parse`.
+  INFO reports `hm:1` where the layout has the grid. simgrid's
+  `usage_grid` action sends made-up days.
 - **Codex (a trial)**: a `pv:"codex"` payload draws the Codex screen in
   `ui.cpp` (white bars, "Codex" pill); the Resets card is all in
   `draw_resets_card()`, its grid sized by `layout.cpp` `fit_resets()`. `signals` treats its numbers as a replay, so Clawd

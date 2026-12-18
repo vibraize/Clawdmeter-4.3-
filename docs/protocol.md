@@ -82,6 +82,44 @@ A Codex account (a $100 Pro plan: weekly window only, reset credits):
 | `th` | Palette: 66 hex digits, eleven `rrggbb` colours run together in this order: background, cards, text, secondary text, accent, green, amber, red, bar track, Clawd, face eyes (`firmware/src/theme_palette.h`). The board repaints live and keeps it in NVS; a string of any other length or with a non-hex digit is ignored. The Clawd colour paints the screensaver face and the sprite: at draw time the official art's body orange and the shaded side of his body become that colour and the same shade of it, while his eyes, props and scenery keep their own colours (`theme_clawd_art`; the frames are never changed). The app sends a preset theme's palette (for the System theme, Dark or Light by the computer's appearance) or the user's own colours; the board doesn't know which. Boards with a 1-bit panel (`BoardCaps.mono_panel`, the e-paper board) ignore it and keep the default palette. Absent = keep the stored palette. Always eleven colours: older firmware drops any other length, so colours added later get keys of their own (`fc`). |
 | `fc` | The Fable overlay's colour (`wf`): six hex digits, `rrggbb`. Each app theme has its own: for the editor presets, the colour in the slot the scheme's published palette names purple (or mauve, violet), whatever it looks like (Catppuccin Mocha mauve `cba6f7`, Dracula `bd93f9`, Gruvbox `d3869b`, Monokai `ae81ff`, Nord nord15 `b48ead`, One Dark `c678dd`, Solarized violet `6c71c4`, Tokyo Night `9d7cd8`) and, since Anthropic's brand palette has no purple, a violet at the brand accents' saturation and lightness for Dark (`9775c7`) and a deeper one for Light (`644294`); Custom has its own (`color_fable`). Sent with `th` on every data payload but a Codex one (`pv`), and right away when it changes; the board repaints live and keeps it in NVS. Anything but six hex digits is ignored; absent = keep the stored colour, `9775c7` until one arrives. 1-bit panels ignore it. |
 
+## Usage grid
+
+A board whose panel is wide enough (800×480: `layout.cpp`'s wide rule,
+`grid` in `layout.h`) sets the two cards side by side over a GitHub-style
+grid of the last 26 weeks. The app sends the grid as **its own write**, with
+`hm` as its first key, never mixed into a usage payload: the device tells
+the two apart by that first key (`heatmap_is_write`) and a grid write leaves
+the meters' numbers as they were. The device acks it like a payload.
+
+```json
+{"hm":"0012…34","hd":20805,"ha":97,"hs":23,"hb":14,"hl":"Wed 12 Nov"}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `hm` | One shade per day, `0` (no use) to `4` (the busiest), oldest first, 182 days; the last is day `hd`. A day's shade is its share of the busiest day in the grid, by quarters. The device keeps the newest 182 and reads anything outside `0`–`4` as `0`. |
+| `hd` | The last day, as days since 1970-01-01 in the computer's local time zone. The device has no calendar of its own: it places the days in weeks (Monday at the top) and the month labels from this. |
+| `ha` | Days in the grid with any use. |
+| `hs` | The longest run of such days. |
+| `hb`, `hl` | The busiest day's share of the weekly limit in percent, and its date as the app writes it (`"Wed 12 Nov"`, ASCII, cut to 15 bytes). `hb` `0` = none yet. |
+
+A day's use is the rise of the account's weekly `%` over that local day
+(`clawdmeter_core::history`): each reading's rise over the last one, or,
+when the weekly window has reset, what the new window shows. The weekly
+limit counts every surface (Claude Code local and cloud sessions, the
+desktop and mobile apps, claude.ai), so the grid does too, in whole
+percent. The first reading after the app starts with no history only sets
+the mark. Days are kept in `<state>/usage-history.json` per account; the
+grid sent is the shown account's.
+
+The app sends it only to a board whose INFO says `hm:1` (an older board
+would read it as a usage payload with no numbers), on a tick with no
+payload write (the board holds one write at a time), when the link comes
+up and whenever the grid changes, a new day included. The device keeps the
+last grid in NVS and shows it from boot; until one arrives the card says
+"No history yet". Nothing else changes when the app is away: the grid
+stays as it was.
+
 ## Firmware updates
 
 INFO and OTA let the app install firmware over the same link (`GATT_REVISION`
@@ -91,7 +129,7 @@ INFO and OTA let the app install firmware over the same link (`GATT_REVISION`
 INFO reads as one JSON object:
 
 ```json
-{"env":"waveshare_amoled_216","ver":"v1.10.0","rev":"","ota":3342336,"otav":1}
+{"env":"waveshare_amoled_216","ver":"v1.10.0","rev":"","ota":3342336,"otav":1,"hm":0}
 ```
 
 `env` and `ver` are what the serial `info` command reports, `ota` is the
@@ -99,7 +137,9 @@ size in bytes of the app slot an update goes into (`0`: the board updates
 over USB only, because it has a single app slot, as the 4 MB boards do, or
 an RGB parallel panel, `BoardCaps::rgb_panel`, not yet tested with a
 Bluetooth update), `otav`
-the update protocol below (`OTA_PROTO_VERSION`). On every connect the app
+the update protocol below (`OTA_PROTO_VERSION`), `hm` `1` where the
+panel draws the usage grid (above; absent on older firmware, read as `0`).
+On every connect the app
 records `env` and `ver` for its update nudge. Firmware without INFO predates
 Bluetooth updates.
 

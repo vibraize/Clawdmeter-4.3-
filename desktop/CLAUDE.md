@@ -187,6 +187,11 @@ is faked behind `FlashHardware`.
 - State lives in one dir, `~/.config/clawdmeter/` (Windows:
   `%LOCALAPPDATA%\Clawdmeter\`): `config`, `events.log`, `attention`,
   `clear-<sid>`, `ble-address`, `daemon.log`, `usage-blocks.json`,
+  `usage-history.json` (each account's daily share of its weekly limit,
+  `core::history`, for the usage grid: the daemon books every Claude
+  reading's weekly rise to the local day and writes the shown account's
+  grid as its own write when INFO says `hm:1`, `docs/protocol.md` "Usage
+  grid"),
   `firmware-update.json` (the window's Bluetooth update request), app
   state and locks.
 - Config keys: `config_dirs`, `codex_dirs` (Codex homes; absent = the

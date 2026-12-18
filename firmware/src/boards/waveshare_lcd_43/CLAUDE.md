@@ -10,4 +10,5 @@ Waveshare ESP32-S3-Touch-LCD-4.3 (ST7262 800×480 RGB parallel, GT911 touch, CH4
 - **No readable buttons.** BOOT is GPIO 0, which is display G3 once the panel runs; RESET is hardware. `button_count = 0`, `has_pwr_button = false`: pair from the computer or with the 5 s touch hold on the pairing hint.
 - **Serial is the "UART" USB-C port** (CH343, UART0), as in Waveshare's demos, so `ARDUINO_USB_CDC_ON_BOOT=0`. The "USB" port flashes too but prints nothing.
 - A CS8501 charger runs the board from a cell on the PH2.0 header, but nothing reports its state or voltage to the ESP32: `has_battery = false`, and `power_hal_is_vbus_in()` returns true so the panel never idles off on a guess. The cost: on a cell the status icon still shows USB and the idle timeout never runs; the app's display sleep (quiet hours, or with the computer) still turns the panel off.
+- **The wide layout**: at 800×480 the cards sit side by side over the usage grid (`layout.cpp` `place_wide`, keyed on shape, not this board).
 - No IMU, no audio. GPIO 15/16 (CAN/RS485), the TF card and the sensor ADC header are unused.

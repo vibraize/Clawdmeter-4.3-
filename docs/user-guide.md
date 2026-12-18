@@ -294,6 +294,20 @@ Things to know:
 | ![Meters](../screenshots/director/01-home-meters.png) | ![Show](../screenshots/director/06-show-scene.png) | ![Screensaver](../screenshots/director/15-screensaver-face.png) | ![Attention](../screenshots/director/20-attention-waves.png) |
 | Session and weekly usage | After sustained activity | After a quiet stretch | A session needs an answer |
 
+**Usage grid (wide screens).** On an 800×480 board (the Waveshare
+ESP32-S3-Touch-LCD-4.3) the two meters sit side by side over a grid of the
+last 26 weeks, one square a day, darker the more of your weekly limit that
+day used, with your active days, longest streak and busiest day beside it.
+The app works each day out from your weekly limit, so it counts everything
+that uses it: Claude Code on any computer, cloud sessions, the desktop and
+mobile apps. It starts the day the app first runs (nothing older can be
+known) and lives in `usage-history.json` in the app's state folder, per
+account; the board shows the account on the device. With the app away the
+board keeps the last grid. While the app is off nothing is lost within the
+week, but it all lands on the day the app is back (and what was used before
+a weekly reset it missed is gone), so the grid is truest with the app on an
+always-on machine, for example headless with `clawdmeter --daemon`.
+
 **Animation silliness** on the Device page sets how lively Clawd is. **No-nonsense**
 keeps him still in his corner: no shows, no screensaver, no idle acts or
 reactions, and the status line changes its word once a minute with a still
